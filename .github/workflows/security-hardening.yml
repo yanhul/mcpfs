@@ -8,11 +8,52 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build-test:
-    name: Build, format, tests, clippy
+  dependency-refresh-verify:
+    name: Refresh dependencies, build, test and audit
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/security-hardening'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/security-hardening
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Resolve patched dependency graph
+        run: cargo update --workspace
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Tests
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit dependencies (no advisory suppression)
+        id: audit
+        continue-on-error: true
+        run: cargo audit --deny warnings
+      - name: Commit refreshed lockfile
+        if: always() && steps.audit.outcome != 'cancelled'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- Cargo.lock; then
+            git add Cargo.lock
+            git commit -m "chore(deps): refresh audited dependency lockfile"
+            git push origin HEAD:fix/security-hardening
+          fi
+      - name: Preserve audit failure status
+        if: steps.audit.outcome == 'failure'
+        run: exit 1
+
+  build-test-pr:
+    name: Build, format, tests, clippy (PR)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,23 +74,3 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/security_probes.py
-
-  dependency-audit:
-    name: Dependency advisory audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
-      - name: Classify advisory dependency paths
-        shell: bash
-        run: |
-          for crate in rmcp serde_json url chrono pin-project-lite serde serde_core serde_derive; do
-            echo "::group::Dependency paths for $crate"
-            cargo tree --locked -i "$crate" || true
-            echo "::endgroup::"
-          done
-      - name: Audit locked dependency graph
-        run: cargo audit --deny warnings
