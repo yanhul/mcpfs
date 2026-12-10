@@ -204,15 +204,22 @@ pub struct Vfs {
 }
 
 fn parse_tool_allowlist(value: Option<&str>) -> anyhow::Result<HashSet<String>> {
-    let Some(value) = value else { return Ok(HashSet::new()); };
-    if value.is_empty() { return Ok(HashSet::new()); }
+    let Some(value) = value else {
+        return Ok(HashSet::new());
+    };
+    if value.is_empty() {
+        return Ok(HashSet::new());
+    }
     let mut allowed = HashSet::new();
     for name in value.split(',') {
         anyhow::ensure!(
             !name.is_empty() && name.bytes().all(|b| b.is_ascii_graphic() && b != b','),
             "invalid MCPFS_ALLOWED_TOOLS entry"
         );
-        anyhow::ensure!(allowed.insert(name.to_owned()), "duplicate MCPFS_ALLOWED_TOOLS entry: {name}");
+        anyhow::ensure!(
+            allowed.insert(name.to_owned()),
+            "duplicate MCPFS_ALLOWED_TOOLS entry: {name}"
+        );
     }
     Ok(allowed)
 }
@@ -246,7 +253,8 @@ impl Vfs {
                 cache: service.service().clone(),
             })
             .collect();
-        let allowed_tools = parse_tool_allowlist(std::env::var("MCPFS_ALLOWED_TOOLS").ok().as_deref())?;
+        let allowed_tools =
+            parse_tool_allowlist(std::env::var("MCPFS_ALLOWED_TOOLS").ok().as_deref())?;
         let vfs = Self {
             tree,
             backends,
@@ -540,7 +548,11 @@ mod tests {
     fn tool_allowlist_defaults_to_deny_and_matches_exact_names() {
         assert!(parse_tool_allowlist(None).unwrap().is_empty());
         assert!(parse_tool_allowlist(Some("")).unwrap().is_empty());
-        assert!(parse_tool_allowlist(Some("read_file,search")).unwrap().contains("read_file"));
+        assert!(
+            parse_tool_allowlist(Some("read_file,search"))
+                .unwrap()
+                .contains("read_file")
+        );
         assert!(parse_tool_allowlist(Some("read_file, search")).is_err());
         assert!(parse_tool_allowlist(Some("read_file,read_file")).is_err());
     }
