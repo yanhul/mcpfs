@@ -295,13 +295,26 @@ pub(crate) async fn connect(
             .split_first()
             .context("stdio:// requires -- PROGRAM [ARGS...]")?;
         let mut cmd = tokio::process::Command::new(exe);
-        // A sibling's startup failure can drop the handshake future.
-        cmd.args(args)
-            .env_remove("MCPFS_BEARER_TOKEN")
-            .kill_on_drop(true);
-        for name in token_envs {
-            cmd.env_remove(name);
+        // MCP children receive a small operational environment, never the
+        // parent's arbitrary credentials or application configuration.
+        cmd.env_clear();
+        for name in [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "SYSTEMROOT",
+            "WINDIR",
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                cmd.env(name, value);
+            }
         }
+        // A sibling's startup failure can drop the handshake future.
+        cmd.args(args).kill_on_drop(true);
+        let _ = token_envs;
         let transport = StdioTransport::spawn(cmd)?;
         return Ok(timeout(TIMEOUT, cache.serve_with_lifecycle(transport, mode)).await??);
     }
