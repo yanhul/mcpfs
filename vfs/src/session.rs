@@ -206,7 +206,7 @@ pub(crate) async fn start_servers(
         .iter()
         .map(Server::bearer_token)
         .collect::<Result<_>>()?;
-    // The transport also removes the legacy global key from stdio children.
+    // Stdio children receive only the transport's explicit environment allowlist.
     let token_envs: Arc<[String]> = servers
         .iter()
         .filter_map(|server| server.token_env.clone())
