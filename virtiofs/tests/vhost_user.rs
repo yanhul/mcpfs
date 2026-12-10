@@ -692,7 +692,9 @@ fn denied_tool_never_reaches_mcp_backend() -> Result<()> {
     guest.ioctl(tool.nodeid, fh, APPEND, &frame, 0)?;
     let error = guest.ioctl(tool.nodeid, fh, RUN, &[], 0).unwrap_err();
     assert_eq!(
-        error.downcast_ref::<io::Error>().and_then(io::Error::raw_os_error),
+        error
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::raw_os_error),
         Some(libc::EACCES)
     );
     assert!(!directory.path().join("started").exists());
