@@ -33,6 +33,7 @@ pub fn errno(error: FsError) -> i32 {
         FsError::SnapshotBudget => libc::ENOSPC,
         FsError::NoAttribute => libc::ENODATA,
         FsError::NotTool => libc::ENOTTY,
+        FsError::ToolNotAllowed | FsError::CatalogStale => libc::EACCES,
         FsError::Io => libc::EIO,
     }
 }
