@@ -93,16 +93,16 @@ impl Server {
         } else {
             None
         };
-        token
-            .map(|token| {
-                ensure!(
-                    !token.is_empty() && token.bytes().all(|byte| byte.is_ascii_graphic()),
-                    "invalid bearer token"
-                );
-                Ok(token)
-            })
-            .transpose()
+        token.map(validate_bearer_token).transpose()
     }
+}
+
+fn validate_bearer_token(token: String) -> Result<String> {
+    ensure!(
+        !token.is_empty() && token.bytes().all(|byte| byte.is_ascii_graphic()),
+        "invalid bearer token"
+    );
+    Ok(token)
 }
 
 pub fn parse_mount(args: &[OsString]) -> Result<(&Path, Vec<Server>)> {
@@ -290,6 +290,24 @@ pub(crate) async fn start_servers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bearer_token_validation_accepts_printable_ascii() {
+        assert_eq!(
+            validate_bearer_token("token-123!~".into()).unwrap(),
+            "token-123!~"
+        );
+    }
+
+    #[test]
+    fn bearer_token_validation_rejects_empty_whitespace_control_and_non_ascii() {
+        for token in ["", "has space", "has\\ttab", "has\\nnewline", "café"] {
+            assert!(
+                validate_bearer_token(token.into()).is_err(),
+                "accepted invalid token: {token:?}"
+            );
+        }
+    }
 
     #[tokio::test]
     async fn failed_server_cancels_pending_startup() {
