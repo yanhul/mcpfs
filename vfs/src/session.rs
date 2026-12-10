@@ -84,10 +84,7 @@ impl Server {
 
     fn bearer_token(&self) -> Result<Option<String>> {
         let token = if let Some(env) = &self.token_env {
-            Some(
-                std::env::var(env)
-                    .with_context(|| format!("reading bearer token from {env}"))?,
-            )
+            Some(std::env::var(env).with_context(|| format!("reading bearer token from {env}"))?)
         } else if self.name.is_none() && self.uri != "stdio://" {
             std::env::var(LEGACY_TOKEN_ENV).ok()
         } else {
