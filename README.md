@@ -56,6 +56,16 @@ This example uses the public documentation server. [OpenAI Docs MCP](https://dev
 
 For the single-server syntax above, set `MCPFS_BEARER_TOKEN` in the mounting process's environment for an HTTP bearer token. Have the server's auth client acquire or refresh the token and remount after replacing it. Stdio launches the supplied argv directly.
 
+### Tool authorization
+
+Tool execution is deny-by-default. Set `MCPFS_ALLOWED_TOOLS` in the adapter process to a comma-separated list of exact MCP tool names that may be invoked. For example:
+
+```bash
+MCPFS_ALLOWED_TOOLS='search,read_file' target/release/mcpfs-fusefs mount https://host.example/mcp /tmp/mcp
+```
+
+An unset or empty value denies every tool. Entries are exact, case-sensitive names; empty entries, whitespace, and duplicates are rejected. This setting is process-wide and applies by tool name across every server in a multi-server mount; it is not a per-server policy. Do not treat it as per-user isolation: every process able to invoke the mounted tools shares this authority. When a server sends `tools/list_changed`, the current immutable catalog is marked stale and tool invocations fail closed until the mount is restarted and discovery runs again.
+
 ### Recommendation
 
 Use an `https://` endpoint whenever you supply a bearer token, whether through `MCPFS_BEARER_TOKEN` or a named server's `--bearer-token-env` option. With `http://`, mcpfs sends the token in the clear.
