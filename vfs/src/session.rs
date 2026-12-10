@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn bearer_token_validation_rejects_empty_whitespace_control_and_non_ascii() {
-        for token in ["", "has space", "has\\ttab", "has\\nnewline", "café"] {
+        for token in ["", "has space", "has\ttab", "has\nnewline", "café"] {
             assert!(
                 validate_bearer_token(token.into()).is_err(),
                 "accepted invalid token: {token:?}"
