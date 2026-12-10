@@ -283,7 +283,7 @@ pub(crate) async fn connect(
     uri: &str,
     command: &[OsString],
     bearer_token: Option<&str>,
-    token_envs: &[String],
+    _token_envs: &[String],
 ) -> Result<Session> {
     let cache = Cache::default();
     let mode = ClientLifecycleMode::Auto {
@@ -314,7 +314,6 @@ pub(crate) async fn connect(
         }
         // A sibling's startup failure can drop the handshake future.
         cmd.args(args).kill_on_drop(true);
-        let _ = token_envs;
         let transport = StdioTransport::spawn(cmd)?;
         return Ok(timeout(TIMEOUT, cache.serve_with_lifecycle(transport, mode)).await??);
     }
