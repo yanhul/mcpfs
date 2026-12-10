@@ -58,6 +58,11 @@ impl ClientHandler for Cache {
     async fn on_resource_list_changed(&self, _: NotificationContext<RoleClient>) {
         self.clear();
     }
+
+    async fn on_tool_list_changed(&self, _: NotificationContext<RoleClient>) {
+        // The mounted inode tree is immutable. Fail closed until remount/rediscovery.
+        self.mark_catalog_stale();
+    }
 }
 
 /// Follow resource changes without walking the catalog or delaying file reads.
