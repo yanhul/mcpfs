@@ -103,19 +103,30 @@ impl Drop for Daemon {
 }
 
 fn start_daemon(socket: &Path, gate: &Path) -> Result<Daemon> {
+    start_daemon_with_allowlist(socket, gate, Some("do_stuff"))
+}
+
+fn start_daemon_with_allowlist(
+    socket: &Path,
+    gate: &Path,
+    allowed_tools: Option<&str>,
+) -> Result<Daemon> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/mcp_server.py");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mcpfs-virtiofs"));
+    command
+        .env_remove("MCPFS_ALLOWED_TOOLS")
+        .args(["--guest-helper", HELPER, "stdio://"])
+        .arg(socket)
+        .args(["--", "python3"])
+        .arg(fixture)
+        .arg("--hold-tool")
+        .arg(gate)
+        .arg("--large-resource");
+    if let Some(allowed_tools) = allowed_tools {
+        command.env("MCPFS_ALLOWED_TOOLS", allowed_tools);
+    }
     Ok(Daemon(
-        Command::new(env!("CARGO_BIN_EXE_mcpfs-virtiofs"))
-            .env("MCPFS_ALLOWED_TOOLS", "do_stuff")
-            .args(["--guest-helper", HELPER, "stdio://"])
-            .arg(socket)
-            .args(["--", "python3"])
-            .arg(fixture)
-            .arg("--hold-tool")
-            .arg(gate)
-            .arg("--large-resource")
-            .spawn()
-            .context("starting the virtio-fs daemon")?,
+        command.spawn().context("starting the virtio-fs daemon")?,
     ))
 }
 
@@ -660,6 +671,35 @@ fn virtiofs_serves_mcp_over_vhost_user() -> Result<()> {
     daemon.wait_for_disconnect()?;
     assert!(!socket.exists());
     Ok(())
+}
+
+#[test]
+fn denied_tool_never_reaches_mcp_backend() -> Result<()> {
+    let directory = tempfile::Builder::new()
+        .prefix("mcpfs-vu-deny-")
+        .tempdir_in("/tmp")?;
+    let socket = directory.path().join("device.sock");
+    let mut daemon = start_daemon_with_allowlist(&socket, directory.path(), None)?;
+    let mut guest = Guest::new(daemon.connect(&socket)?)?;
+    guest.init()?;
+
+    let tool = guest.lookup(ROOT, &["tools", "do_stuff"])?;
+    let fh = guest.open(Opcode::Open, tool.nodeid)?;
+    let args = br#"{"foo":7}"#;
+    let mut frame = [0; FRAME];
+    frame[..4].copy_from_slice(&(args.len() as u32).to_le_bytes());
+    frame[4..4 + args.len()].copy_from_slice(args);
+    guest.ioctl(tool.nodeid, fh, APPEND, &frame, 0)?;
+    let error = guest.ioctl(tool.nodeid, fh, RUN, &[], 0).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<io::Error>().and_then(io::Error::raw_os_error),
+        Some(libc::EACCES)
+    );
+    assert!(!directory.path().join("started").exists());
+    guest.release(Opcode::Release, tool.nodeid, fh)?;
+    guest.send(Opcode::Destroy, 0, &[])?;
+    drop(guest);
+    daemon.wait_for_disconnect()
 }
 
 #[test]
