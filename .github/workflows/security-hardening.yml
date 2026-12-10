@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: security-hardening-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build-test:
     name: Build, format, tests, clippy
@@ -47,5 +43,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
+      - name: Classify advisory dependency paths
+        shell: bash
+        run: |
+          for crate in rmcp serde_json url chrono pin-project-lite serde serde_core serde_derive; do
+            echo "::group::Dependency paths for $crate"
+            cargo tree --locked -i "$crate" || true
+            echo "::endgroup::"
+          done
       - name: Audit locked dependency graph
         run: cargo audit --deny warnings
