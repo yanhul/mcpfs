@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -101,9 +102,28 @@ impl State {
 pub(crate) struct Cache {
     state: Arc<Mutex<State>>,
     interests: Arc<OnceLock<watch::Sender<VecDeque<Arc<str>>>>>,
+    catalog_stale: Arc<AtomicBool>,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            state: Arc::default(),
+            interests: Arc::default(),
+            catalog_stale: Arc::new(AtomicBool::new(false)),
+        }
+    }
 }
 
 impl Cache {
+    pub(crate) fn mark_catalog_stale(&self) {
+        self.catalog_stale.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn catalog_stale(&self) -> bool {
+        self.catalog_stale.load(Ordering::Acquire)
+    }
+
     pub(crate) fn clear(&self) {
         let stale = std::mem::take(&mut *self.state.lock().unwrap());
         drop(stale);
