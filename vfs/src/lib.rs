@@ -10,7 +10,7 @@ mod tool;
 mod tree;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::ops::Range;
 use std::path::Path;
@@ -42,6 +42,8 @@ pub enum FsError {
     NotTool,
     TooManyOpenFiles,
     SnapshotBudget,
+    ToolNotAllowed,
+    CatalogStale,
     Io,
 }
 
@@ -198,6 +200,21 @@ pub struct Vfs {
     open_budget: Option<OpenBudget>,
     next: AtomicU64,
     mounted: SystemTime,
+    allowed_tools: HashSet<String>,
+}
+
+fn parse_tool_allowlist(value: Option<&str>) -> anyhow::Result<HashSet<String>> {
+    let Some(value) = value else { return Ok(HashSet::new()); };
+    if value.is_empty() { return Ok(HashSet::new()); }
+    let mut allowed = HashSet::new();
+    for name in value.split(',') {
+        anyhow::ensure!(
+            !name.is_empty() && name.bytes().all(|b| b.is_ascii_graphic() && b != b','),
+            "invalid MCPFS_ALLOWED_TOOLS entry"
+        );
+        anyhow::ensure!(allowed.insert(name.to_owned()), "duplicate MCPFS_ALLOWED_TOOLS entry: {name}");
+    }
+    Ok(allowed)
 }
 
 impl Vfs {
@@ -229,6 +246,7 @@ impl Vfs {
                 cache: service.service().clone(),
             })
             .collect();
+        let allowed_tools = parse_tool_allowlist(std::env::var("MCPFS_ALLOWED_TOOLS").ok().as_deref())?;
         let vfs = Self {
             tree,
             backends,
@@ -236,6 +254,7 @@ impl Vfs {
             open_budget,
             next: AtomicU64::new(1),
             mounted: SystemTime::now(),
+            allowed_tools,
         };
         Ok((Arc::new(vfs), sessions))
     }
@@ -495,6 +514,12 @@ impl Vfs {
             return Err(FsError::NotTool);
         };
         let backend = &self.backends[node.server];
+        if !self.allowed_tools.contains(&tool.name) {
+            return Err(FsError::ToolNotAllowed);
+        }
+        if backend.cache.catalog_stale() {
+            return Err(FsError::CatalogStale);
+        }
         let result = mcp::call(&backend.client, &tool.name, arguments).await;
         // A failed tool call may also have changed remote state.
         backend.cache.clear();
@@ -510,6 +535,15 @@ mod tests {
     use std::time::{Instant, UNIX_EPOCH};
 
     use super::*;
+
+    #[test]
+    fn tool_allowlist_defaults_to_deny_and_matches_exact_names() {
+        assert!(parse_tool_allowlist(None).unwrap().is_empty());
+        assert!(parse_tool_allowlist(Some("")).unwrap().is_empty());
+        assert!(parse_tool_allowlist(Some("read_file,search")).unwrap().contains("read_file"));
+        assert!(parse_tool_allowlist(Some("read_file, search")).is_err());
+        assert!(parse_tool_allowlist(Some("read_file,read_file")).is_err());
+    }
 
     #[test]
     fn older_fetch_cannot_rollback_resource_attributes() {
