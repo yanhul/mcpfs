@@ -106,6 +106,7 @@ fn start_daemon(socket: &Path, gate: &Path) -> Result<Daemon> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/mcp_server.py");
     Ok(Daemon(
         Command::new(env!("CARGO_BIN_EXE_mcpfs-virtiofs"))
+            .env("MCPFS_ALLOWED_TOOLS", "do_stuff")
             .args(["--guest-helper", HELPER, "stdio://"])
             .arg(socket)
             .args(["--", "python3"])
