@@ -156,3 +156,12 @@ fn entry_and_byte_limits_evict_least_recently_used_payloads() {
     assert!(state.cached(&resource(0), now + TTL).is_none());
     assert_eq!(state.ready_bytes, 0);
 }
+
+#[test]
+fn tool_list_change_marks_shared_catalog_stale() {
+    let cache = Cache::default();
+    let backend_view = cache.clone();
+    assert!(!backend_view.catalog_stale());
+    cache.mark_catalog_stale();
+    assert!(backend_view.catalog_stale());
+}
