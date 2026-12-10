@@ -98,7 +98,7 @@ impl State {
 }
 
 /// Private to a server session. Aliases with the same integrity requirements share reads.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Cache {
     state: Arc<Mutex<State>>,
     interests: Arc<OnceLock<watch::Sender<VecDeque<Arc<str>>>>>,
