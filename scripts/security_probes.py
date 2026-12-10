@@ -12,7 +12,7 @@ invoke_end = vfs.find("\n    }\n}", invoke_start)
 invoke_body = vfs[invoke_start:invoke_end] if invoke_start >= 0 and invoke_end >= 0 else ""
 checks = {
     "tool invocation enforces per-tool authorization":
-        any(token in invoke_body for token in ("authorize", "tool_allowlist", "allowed_tools", "is_allowed")),
+        "self.allowed_tools.contains(&tool.name)" in invoke_body and "ToolNotAllowed" in invoke_body,
     "legacy bearer token uses shared validator":
         "token.map(validate_bearer_token).transpose()" in session,
     "stdio child starts from cleared environment":
@@ -20,7 +20,7 @@ checks = {
     "stdio child receives only explicit operational variables":
         all(f'"{name}"' in mcp for name in ("PATH", "HOME", "TMPDIR", "TEMP", "TMP")),
     "tools/list_changed is handled":
-        "async fn on_tool_list_changed" in mcp,
+        "async fn on_tool_list_changed" in mcp and "mark_catalog_stale" in mcp and "catalog_stale()" in vfs,
 }
 failed = False
 for name, passed in checks.items():
