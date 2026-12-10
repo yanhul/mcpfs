@@ -8,7 +8,7 @@ session = (root / "vfs/src/session.rs").read_text(encoding="utf-8")
 mcp = (root / "vfs/src/mcp.rs").read_text(encoding="utf-8")
 vfs = (root / "vfs/src/lib.rs").read_text(encoding="utf-8")
 invoke_start = vfs.find("pub async fn invoke(")
-invoke_end = vfs.find("\\n    }\\n}", invoke_start)
+invoke_end = vfs.find("\n    }\n}", invoke_start)
 invoke_body = vfs[invoke_start:invoke_end] if invoke_start >= 0 and invoke_end >= 0 else ""
 checks = {
     "tool invocation enforces per-tool authorization":
